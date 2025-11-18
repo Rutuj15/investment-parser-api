@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Investment Parser - TechCrunch Article Analyzer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .container {
+            max-width: 900px;
+            width: 100%;
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 40px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 32px;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 16px;
+        }
+
+        .content {
+            padding: 40px;
+        }
+
+        .form-group {
+            margin-bottom: 24px;
+        }
+
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        input[type="url"],
+        input[type="email"] {
+            width: 100%;
+            padding: 14px 16px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 15px;
+            transition: all 0.3s ease;
+        }
+
+        input[type="url"]:focus,
+        input[type="email"]:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.1);
+        }
+
+        .checkbox-group {
+            display: flex;
+            gap: 24px;
+            margin-top: 12px;
+        }
+
+        .checkbox-wrapper {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .checkbox-wrapper input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+
+        .checkbox-wrapper label {
+            margin: 0;
+            font-weight: 500;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        button {
+            width: 100%;
+            padding: 16px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4);
+        }
+
+        button:active:not(:disabled) {
+            transform: translateY(0);
+        }
+
+        button:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        #loading {
+            display: none;
+            text-align: center;
+            padding: 30px;
+            color: #667eea;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 16px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        #result {
+            display: none;
+            margin-top: 30px;
+            padding: 24px;
+            background: #f8f9fa;
+            border-radius: 8px;
+        }
+
+        .result-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 12px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+
+        .result-title {
+            font-size: 20px;
+            font-weight: 700;
+            color: #333;
+        }
+
+        .status-badge {
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .status-success {
+            background: #10b981;
+            color: white;
+        }
+
+        .status-partial {
+            background: #f59e0b;
+            color: white;
+        }
+
+        .status-failed {
+            background: #ef4444;
+            color: white;
+        }
+
+        .investment-table {
+            width: 100%;
+            background: white;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            margin-top: 20px;
+        }
+
+        .investment-table table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .investment-table th {
+            background: #f8f9fa;
+            padding: 12px;
+            text-align: left;
+            font-weight: 600;
+            color: #666;
+            font-size: 13px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+
+        .investment-table td {
+            padding: 12px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .investment-table tr:last-child td {
+            border-bottom: none;
+        }
+
+        .company-name {
+            font-weight: 600;
+            color: #333;
+        }
+
+        .company-links {
+            margin-top: 4px;
+            font-size: 12px;
+        }
+
+        .company-links a {
+            color: #667eea;
+            text-decoration: none;
+            margin-right: 12px;
+        }
+
+        .company-links a:hover {
+            text-decoration: underline;
+        }
+
+        .confidence {
+            font-weight: 600;
+        }
+
+        .confidence-high {
+            color: #10b981;
+        }
+
+        .confidence-medium {
+            color: #f59e0b;
+        }
+
+        .confidence-low {
+            color: #ef4444;
+        }
+
+        .metadata {
+            margin-top: 20px;
+            padding: 16px;
+            background: white;
+            border-radius: 8px;
+            font-size: 13px;
+            color: #666;
+        }
+
+        .error-message {
+            background: #fee2e2;
+            color: #991b1b;
+            padding: 16px;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+
+        .footer {
+            text-align: center;
+            padding: 20px;
+            color: #666;
+            font-size: 13px;
+            border-top: 1px solid #e0e0e0;
+        }
+
+        .footer a {
+            color: #667eea;
+            text-decoration: none;
+        }
+
+        .footer a:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📊 Investment Parser</h1>
+            <p>Extract investor-investee relationships from TechCrunch articles</p>
+        </div>
+
+        <div class="content">
+            <form id="parserForm">
+                <div class="form-group">
+                    <label for="url">TechCrunch Article URL</label>
+                    <input
+                        type="url"
+                        id="url"
+                        name="url"
+                        required
+                        placeholder="https://techcrunch.com/2024/01/15/startup-raises-10m/"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="email">Your Email Address</label>
+                    <input
+                        type="email"
+                        id="email"
+                        name="email"
+                        required
+                        placeholder="your@email.com"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label>Options</label>
+                    <div class="checkbox-group">
+                        <div class="checkbox-wrapper">
+                            <input type="checkbox" id="skipEnrichment" name="skipEnrichment">
+                            <label for="skipEnrichment">Skip Enrichment (faster)</label>
+                        </div>
+                        <div class="checkbox-wrapper">
+                            <input type="checkbox" id="skipEmail" name="skipEmail">
+                            <label for="skipEmail">Skip Email</label>
+                        </div>
+                    </div>
+                </div>
+
+                <button type="submit" id="submitBtn">
+                    🚀 Process Article
+                </button>
+            </form>
+
+            <div id="loading">
+                <div class="spinner"></div>
+                <p><strong>Processing article...</strong></p>
+                <p style="margin-top: 8px; font-size: 14px;">This may take 15-30 seconds</p>
+            </div>
+
+            <div id="result"></div>
+        </div>
+
+        <div class="footer">
+            <p>
+                Powered by <strong>Investment Parser API</strong> |
+                <a href="/docs" target="_blank">API Docs</a>
+            </p>
+        </div>
+    </div>
+
+    <script>
+        const form = document.getElementById('parserForm');
+        const submitBtn = document.getElementById('submitBtn');
+        const loading = document.getElementById('loading');
+        const result = document.getElementById('result');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            // Get form data
+            const url = document.getElementById('url').value;
+            const email = document.getElementById('email').value;
+            const skipEnrichment = document.getElementById('skipEnrichment').checked;
+            const skipEmail = document.getElementById('skipEmail').checked;
+
+            // Show loading
+            submitBtn.disabled = true;
+            loading.style.display = 'block';
+            result.style.display = 'none';
+
+            try {
+                // Make API request
+                const response = await fetch('/api/v1/process-investment', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        techcrunch_url: url,
+                        recipient_email: email,
+                        skip_enrichment: skipEnrichment,
+                        skip_email: skipEmail,
+                    }),
+                });
+
+                const data = await response.json();
+
+                // Hide loading
+                loading.style.display = 'none';
+
+                // Show result
+                displayResult(data);
+
+            } catch (error) {
+                // Hide loading
+                loading.style.display = 'none';
+
+                // Show error
+                result.innerHTML = `
+                    <div class="error-message">
+                        <strong>Error:</strong> ${error.message}
+                    </div>
+                `;
+                result.style.display = 'block';
+            } finally {
+                submitBtn.disabled = false;
+            }
+        });
+
+        function displayResult(data) {
+            const statusClass =
+                data.status === 'success' ? 'status-success' :
+                data.status === 'partial_success' ? 'status-partial' :
+                'status-failed';
+
+            let html = `
+                <div class="result-header">
+                    <div class="result-title">${data.article_title}</div>
+                    <div class="status-badge ${statusClass}">${data.status.replace('_', ' ').toUpperCase()}</div>
+                </div>
+            `;
+
+            if (data.investments && data.investments.length > 0) {
+                html += `
+                    <div class="investment-table">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Investor</th>
+                                    <th>Investee</th>
+                                    <th>Amount</th>
+                                    <th>Round</th>
+                                    <th>Confidence</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                `;
+
+                data.investments.forEach(inv => {
+                    const confidence = Math.round(inv.confidence_score * 100);
+                    const confidenceClass =
+                        confidence >= 80 ? 'confidence-high' :
+                        confidence >= 60 ? 'confidence-medium' :
+                        'confidence-low';
+
+                    html += `
+                        <tr>
+                            <td>
+                                <div class="company-name">${inv.investor}</div>
+                                <div class="company-links">
+                                    ${inv.investor_website ? `<a href="${inv.investor_website}" target="_blank">🌐 Web</a>` : ''}
+                                    ${inv.investor_linkedin ? `<a href="${inv.investor_linkedin}" target="_blank">💼 LinkedIn</a>` : ''}
+                                </div>
+                            </td>
+                            <td>
+                                <div class="company-name">${inv.investee}</div>
+                                <div class="company-links">
+                                    ${inv.investee_website ? `<a href="${inv.investee_website}" target="_blank">🌐 Web</a>` : ''}
+                                    ${inv.investee_linkedin ? `<a href="${inv.investee_linkedin}" target="_blank">💼 LinkedIn</a>` : ''}
+                                </div>
+                            </td>
+                            <td>${inv.funding_amount || 'N/A'}</td>
+                            <td>${inv.round_type || 'N/A'}</td>
+                            <td><span class="confidence ${confidenceClass}">${confidence}%</span></td>
+                        </tr>
+                    `;
+                });
+
+                html += `
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+            } else {
+                html += `
+                    <p style="text-align: center; padding: 40px; color: #666;">
+                        No investments found in this article.
+                    </p>
+                `;
+            }
+
+            html += `
+                <div class="metadata">
+                    <strong>Processing Details:</strong><br>
+                    Request ID: ${data.request_id}<br>
+                    Scraping Method: ${data.scraping_method}<br>
+                    Parsing Method: ${data.parsing_method}<br>
+                    Processing Time: ${data.processing_time_seconds}s<br>
+                    Email Sent: ${data.email_sent ? '✅ Yes' : '❌ No'}
+                    ${data.warnings && data.warnings.length > 0 ? `<br><br><strong>Warnings:</strong> ${data.warnings.join(', ')}` : ''}
+                </div>
+            `;
+
+            result.innerHTML = html;
+            result.style.display = 'block';
+        }
+    </script>
+</body>
+</html>
