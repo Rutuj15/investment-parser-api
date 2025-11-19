@@ -169,13 +169,15 @@ class Investment:
 @dataclass
 class EnrichmentData:
     """
-    Represents enriched company data from Apollo.io or other sources.
+    Represents enriched company data from Apollo.io, Parallel AI, or other sources.
 
     Attributes:
         name: Company name
         website: Company website URL
         linkedin: LinkedIn company page URL
         found: Whether company was found in enrichment source
+        enrichment_source: Source of enrichment ("apollo", "parallel_ai", "apollo,parallel_ai", "not_found")
+        field_sources: Dict mapping each field to its source (for merged data)
         industry: Company industry
         employee_count: Number of employees
         headquarters: Company headquarters location
@@ -185,6 +187,8 @@ class EnrichmentData:
     """
     name: str
     found: bool
+    enrichment_source: str = "not_found"  # "apollo", "parallel_ai", "apollo,parallel_ai", "not_found"
+    field_sources: dict = field(default_factory=dict)  # Maps field name -> source
     website: Optional[str] = None
     linkedin: Optional[str] = None
     industry: Optional[str] = None

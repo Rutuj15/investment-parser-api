@@ -3,7 +3,8 @@ Configuration management for Investment Parser API
 
 This module handles all environment variables and application settings.
 """
-from typing import Optional
+from typing import Optional, Union
+from pydantic import field_validator
 from pydantic_settings import BaseSettings
 from functools import lru_cache
 
@@ -19,6 +20,7 @@ class Settings(BaseSettings):
     # API Keys
     GEMINI_API_KEY: str
     APOLLO_API_KEY: str
+    PARALLEL_API_KEY: Optional[str] = None  # DEPRECATED: No longer used, replaced by Gemini
     GMAIL_USER: str
     GMAIL_APP_PASSWORD: str
 
@@ -32,9 +34,7 @@ class Settings(BaseSettings):
     APOLLO_RATE_PERIOD: int = 60  # seconds
 
     # Parsing Configuration
-    GEMINI_MODEL: str = "gemini-pro"
-    SPACY_MODEL: str = "en_core_web_lg"
-    CONFIDENCE_THRESHOLD: float = 0.7  # when to fallback to LLM
+    GEMINI_MODEL: str = "gemini-2.5-flash"  # Fast, cost-effective, best for structured extraction
 
     # Email Configuration
     SMTP_SERVER: str = "smtp.gmail.com"
@@ -44,11 +44,19 @@ class Settings(BaseSettings):
     # Application Settings
     APP_NAME: str = "Investment Parser API"
     APP_VERSION: str = "1.0.0"
-    DEBUG: bool = False
-    LOG_LEVEL: str = "INFO"
+    DEBUG: bool = True
+    LOG_LEVEL: str = "DEBUG"  # Changed to DEBUG for detailed logging
 
     # CORS Settings (for frontend)
-    ALLOWED_ORIGINS: list = ["http://localhost:8000", "http://127.0.0.1:8000"]
+    ALLOWED_ORIGINS: Union[list, str] = ["http://localhost:8000", "http://127.0.0.1:8000"]
+
+    @field_validator('ALLOWED_ORIGINS', mode='before')
+    @classmethod
+    def parse_cors_origins(cls, v):
+        """Parse comma-separated string into list"""
+        if isinstance(v, str):
+            return [origin.strip() for origin in v.split(',')]
+        return v
 
     class Config:
         env_file = ".env"

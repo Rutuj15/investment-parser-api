@@ -32,7 +32,7 @@ class ApolloClient:
     API Docs: https://apolloio.github.io/apollo-api-docs/
     """
 
-    BASE_URL = "https://api.apollo.io/v1"
+    BASE_URL = "https://api.apollo.io/api/v1"
 
     def __init__(
         self,
@@ -63,6 +63,7 @@ class ApolloClient:
             headers={
                 "Content-Type": "application/json",
                 "Cache-Control": "no-cache",
+                "X-Api-Key": self.api_key,  # Apollo requires API key in header
             }
         )
 
@@ -79,12 +80,13 @@ class ApolloClient:
         await self.client.aclose()
 
     @retry(max_attempts=2, backoff=3.0, exceptions=(ApolloRateLimitError,))
-    async def search_organization(self, name: str) -> Dict[str, Any]:
+    async def search_organization(self, name: str, domain: Optional[str] = None) -> Dict[str, Any]:
         """
-        Search for organization by name.
+        Search for organization by name or domain.
 
         Args:
             name: Company name to search
+            domain: Optional domain (if known from article hyperlinks)
 
         Returns:
             Organization data dict
@@ -94,20 +96,24 @@ class ApolloClient:
             ApolloNotFoundError: If organization not found
             ApolloRateLimitError: If rate limit exceeded
         """
-        logger.info(f"[ApolloClient] Searching for: {name}")
+        logger.info(f"[ApolloClient] Searching for: {name}" + (f" (domain: {domain})" if domain else ""))
 
         # Apply rate limiting
         await self.rate_limiter.acquire()
 
         try:
-            # Make API request
+            # Apollo API works best with domain, fallback to organization_name
+            request_body = {}
+            if domain:
+                request_body["domain"] = domain
+                logger.debug(f"[ApolloClient] Using domain: {domain}")
+            else:
+                request_body["organization_name"] = name
+                logger.debug(f"[ApolloClient] Using organization_name: {name}")
+
             response = await self.client.post(
                 "/organizations/enrich",
-                json={
-                    "api_key": self.api_key,
-                    "domain": None,  # We're searching by name
-                    "name": name,
-                }
+                json=request_body
             )
 
             # Handle different status codes
@@ -188,12 +194,13 @@ class ApolloClient:
                 details={"name": name, "error": str(e)}
             ) from e
 
-    async def get_company_details(self, name: str) -> EnrichmentData:
+    async def get_company_details(self, name: str, domain: Optional[str] = None) -> EnrichmentData:
         """
         Get enriched company details.
 
         Args:
             name: Company name
+            domain: Optional domain (from article hyperlinks for better accuracy)
 
         Returns:
             EnrichmentData object
@@ -202,8 +209,8 @@ class ApolloClient:
             ApolloAPIError: If API request fails
         """
         try:
-            # Search for organization
-            org_data = await self.search_organization(name)
+            # Search for organization (with domain if provided)
+            org_data = await self.search_organization(name, domain)
 
             # Extract relevant fields
             website = org_data.get("primary_domain")
@@ -212,10 +219,29 @@ class ApolloClient:
 
             linkedin = org_data.get("linkedin_url")
 
+            # Build field sources tracking
+            field_sources = {}
+            if website:
+                field_sources["website"] = "apollo"
+            if linkedin:
+                field_sources["linkedin"] = "apollo"
+            if org_data.get("industry"):
+                field_sources["industry"] = "apollo"
+            if org_data.get("estimated_num_employees"):
+                field_sources["employee_count"] = "apollo"
+            if self._format_location(org_data):
+                field_sources["headquarters"] = "apollo"
+            if org_data.get("short_description"):
+                field_sources["description"] = "apollo"
+            if org_data.get("founded_year"):
+                field_sources["founded_year"] = "apollo"
+
             # Create EnrichmentData
             enrichment = EnrichmentData(
                 name=name,
                 found=True,
+                enrichment_source="apollo",
+                field_sources=field_sources,
                 website=website,
                 linkedin=linkedin,
                 industry=org_data.get("industry"),
@@ -286,13 +312,3 @@ class ApolloClient:
     async def close(self):
         """Close the HTTP client"""
         await self.client.aclose()
-
-    def __del__(self):
-        """Cleanup on deletion"""
-        try:
-            if hasattr(self, "client"):
-                loop = asyncio.get_event_loop()
-                if loop.is_running():
-                    loop.create_task(self.client.aclose())
-        except Exception:
-            pass

@@ -14,6 +14,8 @@ from app.models.domain import ArticleContent, ScrapingMethod
 from app.utils.exceptions import TrafilaturaError, ScraperTimeoutError
 from app.utils.retry import retry
 from app.utils.logger import get_logger
+from app.utils.text_cleaner import clean_article_text
+from app.utils.link_extractor import extract_company_domains
 
 logger = get_logger(__name__)
 
@@ -38,7 +40,7 @@ class TrafilaturaScraper(BaseScraper):
     - Requires user-agent rotation for high volume
     """
 
-    PRIORITY = 20  # Second priority (after Jina)
+    PRIORITY = 10  # Highest priority (best for article extraction)
 
     def __init__(self, timeout: int = 30):
         """
@@ -112,11 +114,25 @@ class TrafilaturaScraper(BaseScraper):
             date = data.get("date")
             description = data.get("description")
 
+            # Clean the text (remove navigation, footer, ads, etc.)
+            cleaned_text = clean_article_text(text)
+
+            # Extract company domains from HTML (for Apollo enrichment)
+            company_links = extract_company_domains(html=downloaded)
+
+            if company_links:
+                logger.info(
+                    f"[TrafilaturaScraper] Extracted {len(company_links)} company domains",
+                    extra={"company_links": company_links}
+                )
+            else:
+                logger.warning("[TrafilaturaScraper] No company domains extracted from HTML")
+
             # Validate content
-            if not text or len(text.strip()) < 100:
+            if not cleaned_text or len(cleaned_text.strip()) < 100:
                 raise TrafilaturaError(
-                    "Extracted content too short",
-                    details={"url": url, "content_length": len(text)}
+                    "Extracted content too short after cleaning",
+                    details={"url": url, "content_length": len(cleaned_text)}
                 )
 
             # Create ArticleContent
@@ -125,7 +141,7 @@ class TrafilaturaScraper(BaseScraper):
                 title=title or self._extract_title_from_url(url),
                 author=author,
                 published_date=date,
-                text=text,
+                text=cleaned_text,  # Use cleaned text
                 summary=description,
                 method=ScrapingMethod.TRAFILATURA,
                 raw_html=downloaded[:5000] if downloaded else None,  # Store first 5K chars
@@ -135,11 +151,12 @@ class TrafilaturaScraper(BaseScraper):
                     "categories": data.get("categories"),
                     "tags": data.get("tags"),
                     "language": data.get("language"),
+                    "company_links": company_links,  # Add extracted company domains
                 }
             )
 
             logger.info(
-                f"[TrafilaturaScraper] Successfully scraped {len(text)} chars",
+                f"[TrafilaturaScraper] Successfully scraped {len(cleaned_text)} chars (cleaned from {len(text)})",
                 extra={
                     "url": url,
                     "title": article.title,

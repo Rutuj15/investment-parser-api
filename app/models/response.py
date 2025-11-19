@@ -16,9 +16,11 @@ class InvestmentDetail(BaseModel):
         investor: Name of the investor
         investor_website: Investor's website URL
         investor_linkedin: Investor's LinkedIn company page
+        investor_enrichment_source: Source of investor enrichment data
         investee: Name of the company receiving investment
         investee_website: Investee's website URL
         investee_linkedin: Investee's LinkedIn company page
+        investee_enrichment_source: Source of investee enrichment data
         funding_amount: Amount of funding (e.g., "$10M")
         round_type: Type of funding round (e.g., "Series A")
         confidence_score: Confidence in extraction (0.0 - 1.0)
@@ -36,6 +38,14 @@ class InvestmentDetail(BaseModel):
         None, description="Investor's LinkedIn company page"
     )
 
+    investor_enrichment_source: str = Field(
+        "not_found", description="Source of investor data (apollo, parallel_ai, apollo,parallel_ai, not_found)"
+    )
+
+    investor_enrichment_breakdown: dict = Field(
+        default_factory=dict, description="Field-level source tracking for investor (e.g., {'website': 'apollo', 'linkedin': 'parallel_ai'})"
+    )
+
     investee: str = Field(..., description="Company receiving investment")
 
     investee_website: Optional[str] = Field(
@@ -44,6 +54,14 @@ class InvestmentDetail(BaseModel):
 
     investee_linkedin: Optional[str] = Field(
         None, description="Investee's LinkedIn company page"
+    )
+
+    investee_enrichment_source: str = Field(
+        "not_found", description="Source of investee data (apollo, parallel_ai, apollo,parallel_ai, not_found)"
+    )
+
+    investee_enrichment_breakdown: dict = Field(
+        default_factory=dict, description="Field-level source tracking for investee (e.g., {'website': 'apollo', 'linkedin': 'parallel_ai'})"
     )
 
     funding_amount: Optional[str] = Field(
@@ -74,9 +92,22 @@ class InvestmentDetail(BaseModel):
                 "investor": "Sequoia Capital",
                 "investor_website": "https://www.sequoiacap.com",
                 "investor_linkedin": "https://www.linkedin.com/company/sequoia-capital",
+                "investor_enrichment_source": "apollo",
+                "investor_enrichment_breakdown": {
+                    "website": "apollo",
+                    "linkedin": "apollo",
+                    "industry": "apollo"
+                },
                 "investee": "Example Startup Inc.",
                 "investee_website": "https://www.examplestartup.com",
                 "investee_linkedin": "https://www.linkedin.com/company/example-startup",
+                "investee_enrichment_source": "apollo,parallel_ai",
+                "investee_enrichment_breakdown": {
+                    "website": "apollo",
+                    "linkedin": "parallel_ai",
+                    "industry": "apollo",
+                    "employee_count": "apollo"
+                },
                 "funding_amount": "$10M",
                 "round_type": "Series A",
                 "confidence_score": 0.95,
@@ -121,6 +152,14 @@ class ProcessInvestmentResponse(BaseModel):
         None, description="Article publication date"
     )
 
+    article_text: Optional[str] = Field(
+        None, description="Cleaned article text content"
+    )
+
+    article_text_source: Optional[str] = Field(
+        None, description="Source of article text (jina_reader, trafilatura, beautifulsoup)"
+    )
+
     investments: List[InvestmentDetail] = Field(
         default_factory=list, description="Extracted investments"
     )
@@ -155,6 +194,8 @@ class ProcessInvestmentResponse(BaseModel):
                 "article_title": "Example Startup raises $10M Series A",
                 "article_url": "https://techcrunch.com/2024/01/15/example-startup-raises-10m/",
                 "article_published_date": "2024-01-15",
+                "article_text": "Example Startup, a leading AI company, announced today...",
+                "article_text_source": "jina_reader",
                 "investments": [
                     {
                         "investor": "Sequoia Capital",

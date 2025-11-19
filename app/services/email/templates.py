@@ -138,9 +138,6 @@ def generate_investment_email(
 
             <!-- Footer -->
             <div style="padding: 30px 20px; text-align: center; background-color: #2d3748; color: #ffffff;">
-                <p style="margin: 0 0 10px 0; font-size: 14px;">
-                    Generated with <strong>Claude Code</strong>
-                </p>
                 <p style="margin: 0; font-size: 12px; opacity: 0.8;">
                     Investment Parser API v1.0.0
                 </p>

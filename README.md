@@ -547,4 +547,3 @@ For issues, questions, or contributions:
 
 ---
 
-**Built with ❤️ using FastAPI, Gemini AI, and Claude Code**

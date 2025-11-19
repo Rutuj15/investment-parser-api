@@ -12,7 +12,7 @@ from app.config import settings
 
 if __name__ == "__main__":
     print("=" * 60)
-    print(f"🚀 Starting {settings.APP_NAME} v{settings.APP_VERSION}")
+    print(f"Starting {settings.APP_NAME} v{settings.APP_VERSION}")
     print("=" * 60)
     print(f"Server: http://localhost:8000")
     print(f"API Docs: http://localhost:8000/docs")

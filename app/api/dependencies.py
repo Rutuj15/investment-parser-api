@@ -9,10 +9,12 @@ from app.config import get_settings, Settings
 from app.services.scraper.hybrid_scraper import HybridScraper
 from app.services.parser.hybrid_parser import HybridParser
 from app.services.enrichment.apollo_client import ApolloClient
+from app.services.enrichment.gemini_client import GeminiClient
 from app.services.enrichment.enrichment_service import EnrichmentService
 from app.services.email.email_sender import EmailSender
 from app.services.orchestrator import OrchestratorService
 from app.utils.logger import get_logger
+from typing import Optional
 
 logger = get_logger(__name__)
 
@@ -37,16 +39,14 @@ def get_hybrid_parser() -> HybridParser:
     Get or create HybridParser instance (singleton).
 
     Returns:
-        HybridParser instance
+        HybridParser instance (Gemini-only)
     """
     settings = get_settings()
     parser = HybridParser(
         gemini_api_key=settings.GEMINI_API_KEY,
-        confidence_threshold=settings.CONFIDENCE_THRESHOLD,
-        spacy_model=settings.SPACY_MODEL,
         gemini_model=settings.GEMINI_MODEL,
     )
-    logger.info(f"[Dependencies] HybridParser initialized")
+    logger.info(f"[Dependencies] HybridParser (Gemini-only) initialized")
     return parser
 
 
@@ -69,16 +69,36 @@ def get_apollo_client() -> ApolloClient:
 
 
 @lru_cache()
+def get_gemini_client() -> GeminiClient:
+    """
+    Get or create GeminiClient instance (singleton).
+
+    Returns:
+        GeminiClient instance (always available since we have GEMINI_API_KEY)
+    """
+    client = GeminiClient()
+    logger.info(f"[Dependencies] GeminiClient initialized")
+    return client
+
+
+@lru_cache()
 def get_enrichment_service() -> EnrichmentService:
     """
     Get or create EnrichmentService instance (singleton).
 
     Returns:
-        EnrichmentService instance
+        EnrichmentService instance with Apollo (primary) and Gemini AI (fallback)
     """
     apollo_client = get_apollo_client()
-    service = EnrichmentService(apollo_client=apollo_client, max_concurrent=5)
-    logger.info(f"[Dependencies] EnrichmentService initialized")
+    gemini_client = get_gemini_client()
+
+    service = EnrichmentService(
+        apollo_client=apollo_client,
+        gemini_client=gemini_client,
+        max_concurrent=5
+    )
+
+    logger.info(f"[Dependencies] EnrichmentService initialized with sources: apollo, gemini")
     return service
 
 

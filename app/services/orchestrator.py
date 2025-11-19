@@ -123,6 +123,8 @@ class OrchestratorService:
                 status="failed",
                 article_title="Failed to scrape article",
                 article_url=str(request.techcrunch_url),
+                article_text=None,
+                article_text_source=None,
                 investments=[],
                 scraping_method="failed",
                 parsing_method="not_attempted",
@@ -159,6 +161,8 @@ class OrchestratorService:
                 article_title=article.title,
                 article_url=str(request.techcrunch_url),
                 article_published_date=article.published_date,
+                article_text=article.text,
+                article_text_source=str(article.method.value),
                 investments=[],
                 scraping_method=str(article.method),
                 parsing_method=str(self.parser.get_last_method_used() or "attempted"),
@@ -179,6 +183,8 @@ class OrchestratorService:
                 article_title=article.title,
                 article_url=str(request.techcrunch_url),
                 article_published_date=article.published_date,
+                article_text=article.text,
+                article_text_source=str(article.method.value),
                 investments=[],
                 scraping_method=str(article.method),
                 parsing_method="failed",
@@ -199,8 +205,21 @@ class OrchestratorService:
                 logger.info(
                     f"[Orchestrator] [{request_id}] Step 3: Enriching company data..."
                 )
+
+                # Extract company_links from article metadata (domain hints for Apollo)
+                company_links = article.metadata.get("company_links", {})
+
+                if company_links:
+                    logger.info(
+                        f"[Orchestrator] [{request_id}] Using {len(company_links)} extracted company domains",
+                        extra={"company_links": company_links}
+                    )
+                else:
+                    logger.warning(f"[Orchestrator] [{request_id}] No company domains available for enrichment")
+
                 enriched_investments = await self.enrichment_service.enrich_investments(
-                    investments
+                    investments,
+                    company_links
                 )
 
                 # Get enrichment stats
@@ -319,6 +338,8 @@ class OrchestratorService:
             article_title=article.title,
             article_url=str(request.techcrunch_url),
             article_published_date=article.published_date,
+            article_text=article.text,
+            article_text_source=str(article.method.value),
             investments=enriched_investments,
             scraping_method=str(article.method),
             parsing_method=str(self.parser.get_last_method_used()),

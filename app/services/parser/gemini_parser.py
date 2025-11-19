@@ -45,32 +45,68 @@ class GeminiParser(BaseParser):
     # Prompt template for Gemini
     EXTRACTION_PROMPT = """You are an expert at extracting investment and funding information from news articles.
 
-Extract ALL investment/funding announcements from the following TechCrunch article.
+Extract ALL investment/funding rounds mentioned in the following TechCrunch article, including both NEW announcements and historical context.
 
-For each investment, provide:
-- investor: Name of the investor (VC firm, angel investor, or corporate investor)
+For each investment round, provide:
+- investor: Name of the LEAD investor (the firm/person that led the round)
 - investee: Name of the company receiving the investment
 - funding_amount: Amount of funding (e.g., "$10M", "$5.5M") or null if not mentioned
 - round_type: Type of funding round (e.g., "Series A", "Seed", "Pre-seed") or null if not mentioned
+- additional_investors: Array of co-investor names (excluding the lead)
+- date_announced: Date or year mentioned (e.g., "2024-12-09", "2022", null if not mentioned)
 - confidence: Your confidence in this extraction (0.0 to 1.0)
 
-IMPORTANT RULES:
-1. Only extract CONFIRMED investments, not rumors or speculation
-2. If there are multiple investors, create separate entries for each
-3. Use null for missing data, don't make up information
-4. The investee is the company RECEIVING money
-5. The investor is the entity PROVIDING money
-6. If an investor is described as "leading" a round, still create an entry for them
+CRITICAL RULES:
+1. Create ONE entry per funding round, not one entry per investor
+2. List the lead investor in "investor" field (look for "led by", "lead investor")
+3. List ALL other investors in "additional_investors" array - look for phrases like:
+   - "with participation from X"
+   - "alongside X and Y"
+   - "joined by X"
+   - "including X, Y, and Z"
+   - "angel investor X"
+4. NEVER use "None", "null", "N/A", or empty strings as investor names - use the actual investor name or skip if unknown
+5. Only extract CONFIRMED investments, not rumors or possibilities
+6. If investor is unknown, skip the entry entirely (return null for investor field)
+7. The investee is the company RECEIVING money
+8. The investor is the entity PROVIDING money
+9. Include both new announcements and historical rounds mentioned in the article
 
 Return your response as a JSON array of objects with this exact structure:
 [
-  {
+  {{
     "investor": "Sequoia Capital",
     "investee": "Example Startup",
     "funding_amount": "$10M",
     "round_type": "Series A",
+    "additional_investors": ["Andreessen Horowitz", "Y Combinator"],
+    "date_announced": "2024-01-15",
     "confidence": 0.95
-  }
+  }}
+]
+
+EXAMPLE - Article says: "Company X raised $30M Series C led by Zeev Ventures, with participation from Seven Seven Six, and angel investor Sam Lessin. The company previously raised $35M Series B in 2022."
+
+CORRECT OUTPUT:
+[
+  {{
+    "investor": "Zeev Ventures",
+    "investee": "Company X",
+    "funding_amount": "$30M",
+    "round_type": "Series C",
+    "additional_investors": ["Seven Seven Six", "Sam Lessin"],
+    "date_announced": null,
+    "confidence": 0.95
+  }},
+  {{
+    "investor": null,
+    "investee": "Company X",
+    "funding_amount": "$35M",
+    "round_type": "Series B",
+    "additional_investors": [],
+    "date_announced": "2022",
+    "confidence": 0.8
+  }}
 ]
 
 If NO investments are found, return an empty array: []
@@ -80,13 +116,13 @@ Article text:
 
 JSON Response:"""
 
-    def __init__(self, api_key: str, model_name: str = "gemini-pro"):
+    def __init__(self, api_key: str, model_name: str = "gemini-2.5-flash"):
         """
         Initialize Gemini parser.
 
         Args:
             api_key: Gemini API key
-            model_name: Gemini model to use
+            model_name: Gemini model to use (default: gemini-2.5-flash)
         """
         super().__init__()
         self.api_key = api_key
@@ -118,18 +154,9 @@ JSON Response:"""
         Raises:
             GeminiParserError: If parsing fails
         """
-        logger.info(f"[GeminiParser] Parsing {len(article_text)} chars with Gemini")
+        logger.info(f"[GeminiParser] Parsing {len(article_text)} chars")
 
         try:
-            # Truncate article if too long (Gemini has token limits)
-            max_chars = 15000
-            if len(article_text) > max_chars:
-                logger.warning(
-                    f"[GeminiParser] Truncating article from {len(article_text)} to {max_chars} chars"
-                )
-                article_text = article_text[:max_chars] + "..."
-
-            # Create prompt
             prompt = self.EXTRACTION_PROMPT.format(article_text=article_text)
 
             # Call Gemini API (run in thread since it's blocking)
@@ -145,9 +172,35 @@ JSON Response:"""
             )
 
             # Extract text from response
-            if not response or not response.text:
+            if not response:
                 raise GeminiParserError(
-                    "Gemini returned empty response",
+                    "Gemini returned no response",
+                    details={"prompt_length": len(prompt)}
+                )
+
+            # Check if response was blocked by safety filters
+            if not response.candidates:
+                raise GeminiParserError(
+                    "Gemini response was blocked (no candidates)",
+                    details={"prompt_length": len(prompt)}
+                )
+
+            candidate = response.candidates[0]
+
+            # Check finish_reason (2 = SAFETY, 3 = RECITATION, etc.)
+            if candidate.finish_reason not in [0, 1]:  # 0=UNSPECIFIED, 1=STOP (success)
+                raise GeminiParserError(
+                    f"Gemini response blocked: finish_reason={candidate.finish_reason}",
+                    details={
+                        "finish_reason": candidate.finish_reason,
+                        "safety_ratings": str(candidate.safety_ratings) if hasattr(candidate, 'safety_ratings') else None
+                    }
+                )
+
+            # Now safe to access text
+            if not response.text or not response.text.strip():
+                raise GeminiParserError(
+                    "Gemini returned empty response text",
                     details={"prompt_length": len(prompt)}
                 )
 
@@ -272,11 +325,20 @@ JSON Response:"""
             Investment object
 
         Raises:
-            ValueError: If required fields missing
+            ValueError: If required fields missing or invalid
         """
         # Validate required fields
         if "investor" not in data or "investee" not in data:
             raise ValueError("Missing required fields: investor or investee")
+
+        # Skip if investor is None/null (historical round without known lead investor)
+        investor = data.get("investor")
+        if investor is None or str(investor).lower() in ["none", "null", "n/a", ""]:
+            raise ValueError(f"Invalid investor: {investor} - skipping entry")
+
+        investee = data.get("investee")
+        if not investee or str(investee).lower() in ["none", "null", "n/a", ""]:
+            raise ValueError(f"Invalid investee: {investee}")
 
         # Extract and validate confidence
         confidence = data.get("confidence", 0.8)
@@ -284,13 +346,23 @@ JSON Response:"""
             confidence = 0.8
         confidence = max(0.0, min(1.0, float(confidence)))
 
+        # Extract additional investors (co-investors)
+        additional_investors = data.get("additional_investors", [])
+        if not isinstance(additional_investors, list):
+            additional_investors = []
+
+        # Extract date announced
+        date_announced = data.get("date_announced")
+
         # Create Investment
         investment = Investment(
-            investor=str(data["investor"]).strip(),
-            investee=str(data["investee"]).strip(),
+            investor=str(investor).strip(),
+            investee=str(investee).strip(),
             funding_amount=data.get("funding_amount"),
             round_type=data.get("round_type"),
             confidence_score=confidence,
+            additional_investors=additional_investors,
+            date_announced=date_announced,
             metadata={
                 "source": "gemini",
                 "model": self.model_name,

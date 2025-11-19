@@ -12,6 +12,7 @@ from app.models.domain import ArticleContent, ScrapingMethod
 from app.utils.exceptions import JinaScraperError, ScraperTimeoutError
 from app.utils.retry import retry
 from app.utils.logger import get_logger
+from app.utils.text_cleaner import clean_article_text
 
 logger = get_logger(__name__)
 
@@ -35,7 +36,7 @@ class JinaScraper(BaseScraper):
     """
 
     JINA_BASE_URL = "https://r.jina.ai/"
-    PRIORITY = 10  # Highest priority
+    PRIORITY = 20  # Second priority (fallback after Trafilatura)
 
     def __init__(self, timeout: int = 30):
         """
@@ -103,30 +104,34 @@ class JinaScraper(BaseScraper):
                     details={"url": url, "content_length": len(markdown_content)},
                 )
 
+            # Clean the article text (remove navigation, footer, ads, etc.)
+            cleaned_content = clean_article_text(markdown_content)
+
             # Extract title (first h1 or first line)
-            title = self._extract_title(markdown_content)
+            title = self._extract_title(cleaned_content)
 
             # Extract metadata from markdown
-            metadata = self._extract_metadata(markdown_content)
+            metadata = self._extract_metadata(cleaned_content)
 
             # Create ArticleContent
             article = ArticleContent(
                 url=url,
                 title=title or "Untitled Article",
-                text=markdown_content,
+                text=cleaned_content,  # Use cleaned text
                 method=ScrapingMethod.JINA,
                 author=metadata.get("author"),
                 published_date=metadata.get("date"),
-                summary=self._extract_summary(markdown_content),
+                summary=self._extract_summary(cleaned_content),
                 metadata=metadata,
             )
 
             logger.info(
-                f"[JinaScraper] Successfully scraped {len(markdown_content)} chars",
+                f"[JinaScraper] Successfully scraped {len(cleaned_content)} chars (cleaned from {len(markdown_content)})",
                 extra={
                     "url": url,
                     "title": article.title,
                     "word_count": article.get_word_count(),
+                    "cleaned_ratio": f"{len(cleaned_content)/len(markdown_content):.1%}" if markdown_content else "0%",
                 },
             )
 

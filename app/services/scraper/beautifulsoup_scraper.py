@@ -13,6 +13,7 @@ from app.models.domain import ArticleContent, ScrapingMethod
 from app.utils.exceptions import BeautifulSoupError, ScraperTimeoutError, ArticleNotFoundError
 from app.utils.retry import retry
 from app.utils.logger import get_logger
+from app.utils.text_cleaner import clean_article_text
 
 logger = get_logger(__name__)
 
@@ -136,11 +137,14 @@ class BeautifulSoupScraper(BaseScraper):
             date = self._extract_date(soup)
             content_text = self._extract_content(soup)
 
+            # Clean the text (remove navigation, footer, ads, etc.)
+            cleaned_text = clean_article_text(content_text)
+
             # Validate content
-            if not content_text or len(content_text.strip()) < 100:
+            if not cleaned_text or len(cleaned_text.strip()) < 100:
                 raise BeautifulSoupError(
-                    "Extracted content too short or empty",
-                    details={"url": url, "content_length": len(content_text) if content_text else 0}
+                    "Extracted content too short or empty after cleaning",
+                    details={"url": url, "content_length": len(cleaned_text) if cleaned_text else 0}
                 )
 
             # Create ArticleContent
@@ -149,8 +153,8 @@ class BeautifulSoupScraper(BaseScraper):
                 title=title or self._extract_title_from_url(url),
                 author=author,
                 published_date=date,
-                text=content_text,
-                summary=self._extract_summary(content_text),
+                text=cleaned_text,  # Use cleaned text
+                summary=self._extract_summary(cleaned_text),
                 method=ScrapingMethod.BEAUTIFULSOUP,
                 raw_html=str(soup)[:5000],  # Store first 5K chars
                 metadata={

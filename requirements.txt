@@ -41,10 +41,7 @@ html5lib==1.1
 # AI & NLP
 # ============================================================================
 # Gemini AI
-google-generativeai==0.3.2
-
-# spaCy for NER
-spacy==3.7.2
+google-generativeai==0.8.5
 
 # ============================================================================
 # Environment & Configuration
@@ -96,12 +93,6 @@ mypy==1.8.0
 
 # To install without dev dependencies:
 #   pip install -r requirements.txt --no-deps
-
-# To install spaCy language model (REQUIRED):
-#   python -m spacy download en_core_web_lg
-
-# For Apple Silicon (M1/M2) Macs, you may need:
-#   pip install --upgrade tensorflow-macos
 
 # ============================================================================
 # Python Version Requirement

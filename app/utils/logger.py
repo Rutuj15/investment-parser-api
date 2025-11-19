@@ -144,9 +144,10 @@ def get_logger(name: str = "investment_parser") -> logging.Logger:
 
 
 # Create default application logger
+# Note: Level will be updated from config after import
 logger = setup_logger(
     name="investment_parser",
-    level="INFO",
+    level="DEBUG",  # Start with DEBUG, can be changed via environment
     log_file="logs/app.log",
     json_format=False,
 )
